@@ -36,7 +36,8 @@ def merge(live, draft, keys):
     """keys: ["headline:0", "loves:2", "changes", ...]
     셀러 캘린더 = 초안에서 '체크한 항목만'. 체크를 다 뺀 묶음은 셀러 화면에서 빠진다.
     기간·정리 날짜·안내 문구 같은 기본 정보(목록·묶음이 아닌 값)는 초안 그대로."""
-    keys = set(keys)
+    # admin 은 Apps Script 를 통과하려고 changes:new:0 → changesNew:0, iq:mood → iqMood 로 보냄 → 되돌림
+    keys = {re.sub(r"[A-Z]", lambda m: ":" + m.group(0).lower(), str(k)) for k in keys}
     out = {}
     for sec, val in draft.items():
         if isinstance(val, list):
