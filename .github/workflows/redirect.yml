@@ -1,0 +1,48 @@
+# 예전 팀 주소(trizcommerce-team.github.io/<셀러>/)를 원래 주소(trizcommerce.github.io/<셀러>/)로 넘긴다. (2026-12-02~)
+# 셀러 앱은 통합 빌드(trizcommerce/trizcommerce.github.io)가 원래 주소에 배포하고, 이 저장소의 update.yml 은 꺼 두었다.
+# - 어떤 화면 주소로 들어와도 같은 경로의 새 주소로 바로 이동 (index.html·404.html)
+# - 예전 서비스 워커는 지우고, 휴대폰 달력 구독 파일(calendar*.ics)은 새 주소 것을 한 시간마다 복사해 둔다(달력 앱은 주소 이동을 못 따라감)
+name: 새 주소로 넘기기
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/redirect.yml"]
+  schedule:
+    - cron: "41 * * * *"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages-deploy
+  cancel-in-progress: false
+
+jobs:
+  redirect:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: 넘기는 페이지 만들기
+        run: |
+          NEW="https://trizcommerce.github.io/${GITHUB_REPOSITORY#*/}/"
+          mkdir site
+          PAGE='<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width,initial-scale=1"><title>주소가 바뀌었어요</title>
+          <script>var N="NEWURL";if(navigator.serviceWorker)navigator.serviceWorker.getRegistrations().then(function(r){r.forEach(function(x){x.unregister()})});location.replace(N+location.pathname.split("/").slice(2).join("/")+location.search+location.hash);</script>
+          <p style="font-family:sans-serif;padding:24px">캘린더 주소가 바뀌었어요. 자동으로 넘어가지 않으면 <a href="NEWURL">여기</a>를 눌러 주세요.</p>'
+          echo "${PAGE//NEWURL/$NEW}" > site/index.html
+          cp site/index.html site/404.html
+          echo 'self.addEventListener("install",()=>self.skipWaiting());self.addEventListener("activate",e=>e.waitUntil(self.registration.unregister()));' > site/sw.js
+          for f in calendar.ics calendar-1d.ics calendar-3d.ics; do curl -fsS "$NEW$f" -o "site/$f" || true; done
+          ls -la site
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
